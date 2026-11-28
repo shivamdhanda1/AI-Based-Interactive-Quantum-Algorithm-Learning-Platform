@@ -1,0 +1,183 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  student
+  instructor
+
+  @@map("role_t")
+}
+
+enum Framework {
+  qiskit
+  pennylane
+  cirq
+
+  @@map("framework_t")
+}
+
+enum TutorMode {
+  explain
+  debug
+  optimize
+
+  @@map("tutor_mode_t")
+}
+
+model User {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String   @unique
+  name         String
+  role         Role     @default(student)
+  passwordHash String?  @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  circuits    Circuit[]
+  simulations Simulation[]
+  challenges  Challenge[]
+  submissions Submission[]
+  aiTutorLogs AiTutorLog[]
+
+  @@map("users")
+}
+
+model Module {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug          String   @unique
+  title         String
+  orderIdx      Int      @map("order_idx")
+  prerequisites String[] @default([]) @db.Uuid
+
+  lessons Lesson[]
+
+  @@map("modules")
+}
+
+model Lesson {
+  id             String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  moduleId       String  @map("module_id") @db.Uuid
+  slug           String
+  title          String
+  orderIdx       Int     @map("order_idx")
+  contentMd      String  @map("content_md")
+  starterCircuit Json?   @map("starter_circuit")
+
+  module      Module       @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  circuits    Circuit[]
+  challenges  Challenge[]
+  aiTutorLogs AiTutorLog[]
+
+  @@unique([moduleId, slug])
+  @@map("lessons")
+}
+
+model Circuit {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  lessonId      String?  @map("lesson_id") @db.Uuid
+  title         String
+  ir            Json
+  irVersion     String   @default("1.0") @map("ir_version")
+  codeQiskit    String?  @map("code_qiskit")
+  codeCirq      String?  @map("code_cirq")
+  codePennylane String?  @map("code_pennylane")
+  numQubits     Int      @map("num_qubits")
+  depth         Int
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson      Lesson?      @relation(fields: [lessonId], references: [id])
+  simulations Simulation[]
+  aiTutorLogs AiTutorLog[]
+
+  @@index([userId, updatedAt(sort: Desc)])
+  @@map("circuits")
+}
+
+model Simulation {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  circuitId   String?   @map("circuit_id") @db.Uuid
+  backend     Framework
+  shots       Int       @default(1024)
+  seed        Int?
+  statevector Json?
+  counts      Json
+  bloch       Json?
+  execMs      Int       @map("exec_ms")
+  status      String    @default("ok")
+  error       String?
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  circuit Circuit? @relation(fields: [circuitId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("simulations")
+}
+
+model Challenge {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  authorId   String  @map("author_id") @db.Uuid
+  lessonId   String? @map("lesson_id") @db.Uuid
+  title      String
+  descMd     String  @map("desc_md")
+  starterIr  Json    @map("starter_ir")
+  testCases  Json    @map("test_cases")
+  maxScore   Int     @default(100) @map("max_score")
+  difficulty Int     @default(1) @db.SmallInt
+
+  author      User         @relation(fields: [authorId], references: [id])
+  lesson      Lesson?      @relation(fields: [lessonId], references: [id])
+  submissions Submission[]
+
+  @@map("challenges")
+}
+
+model Submission {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  challengeId String    @map("challenge_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  framework   Framework
+  ir          Json
+  results     Json
+  passed      Boolean
+  score       Int
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([challengeId, userId])
+  @@map("submissions")
+}
+
+model AiTutorLog {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  circuitId String?   @map("circuit_id") @db.Uuid
+  lessonId  String?   @map("lesson_id") @db.Uuid
+  mode      TutorMode
+  prompt    String
+  response  Json
+  skillGaps Json      @default("[]") @map("skill_gaps")
+  model     String
+  tokensIn  Int?      @map("tokens_in")
+  tokensOut Int?      @map("tokens_out")
+  latencyMs Int?      @map("latency_ms")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  circuit Circuit? @relation(fields: [circuitId], references: [id], onDelete: SetNull)
+  lesson  Lesson?  @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("ai_tutor_logs")
+}
