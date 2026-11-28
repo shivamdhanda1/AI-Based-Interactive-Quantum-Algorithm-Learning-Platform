@@ -31,6 +31,7 @@ services:
     environment:
       DATABASE_URL: postgresql://quantum:quantum@postgres:5432/quantum
       REDIS_URL: redis://redis:6379/0
+      ENGINE_JWT_SECRET: ${ENGINE_JWT_SECRET:-dev-engine-jwt-secret-change-in-production-32b}
     depends_on:
       postgres:
         condition: service_healthy
@@ -57,6 +58,9 @@ services:
     environment:
       ENGINE_URL: http://engine:8000
       DATABASE_URL: postgresql://quantum:quantum@postgres:5432/quantum
+      AUTH_SECRET: ${AUTH_SECRET:-dev-auth-secret-change-in-production-32bytes}
+      AUTH_TRUST_HOST: "true"
+      ENGINE_JWT_SECRET: ${ENGINE_JWT_SECRET:-dev-engine-jwt-secret-change-in-production-32b}
     depends_on:
       postgres:
         condition: service_healthy
